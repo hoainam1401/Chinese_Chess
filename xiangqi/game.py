@@ -84,10 +84,24 @@ def reset_caches():
 
 
 class Game:
-    def __init__(self, win, sounds=None):
+    def __init__(self, win, sounds=None, bottom_side=PURPLE):
         self.win, self.sounds = win, sounds
+        self.bottom_side = bottom_side
         self._fx = pygame.Surface((BOARD_WIDTH, HEIGHT), pygame.SRCALPHA)
         self._init()
+
+    def screen_point(self, row, col):
+        """Map a logical board square to its on-screen pixel position."""
+        if self.bottom_side == GREEN:
+            return board_point(ROWS - 1 - row, COLS - 1 - col)
+        return board_point(row, col)
+
+    def cell_at(self, x, y):
+        """Map a screen position to a logical board square."""
+        cell = pixel_to_board(x, y)
+        if cell is None or self.bottom_side != GREEN:
+            return cell
+        return ROWS - 1 - cell[0], COLS - 1 - cell[1]
 
     def _init(self):
         self.board, self.turn, self.selected = Board(), PURPLE, None
@@ -159,7 +173,7 @@ class Game:
         self.snapshots.append(self._snapshot())
         if len(self.snapshots) > 200:
             self.snapshots.pop(0)
-        start, end = board_point(fr, fc), board_point(tr, tc)
+        start, end = self.screen_point(fr, fc), self.screen_point(tr, tc)
         captured = self.board.make_move(move)
         self.selected, self.valid_moves = None, {}
         next_turn = -self.turn
@@ -176,7 +190,7 @@ class Game:
         if gives_check:
             general = self.board.general_pos(next_turn)
             if general is not None:
-                gx, gy = board_point(*general)
+                gx, gy = self.screen_point(*general)
                 self.floating_texts.append(FloatingText("CHECK!", gx, gy - 42, CHECK_COLOR, font(22, True), life=1.05))
                 self.shockwaves.append(Shockwave(gx, gy, CHECK_COLOR, 96, 0.5))
         if self.sounds:
@@ -256,23 +270,23 @@ class Game:
 
     def draw(self, surface, mouse_pos=None, ai_thinking=False, ai_depth=3, ai_color=GREEN):
         surface.blit(_static_surfaces(), (0, 0))
-        self.hover = None if mouse_pos is None else pixel_to_board(*mouse_pos)
+        self.hover = None if mouse_pos is None else self.cell_at(*mouse_pos)
         pulse = 0.5 + 0.5 * math.sin(self.time * 4.5)
         if self.last_move is not None:
             fr, fc, tr, tc = self.last_move
-            tx, ty = board_point(tr, tc)
+            tx, ty = self.screen_point(tr, tc)
             pygame.draw.circle(surface, self._blend(BOARD_BG, LAST_MOVE, 0.26), (tx, ty), PIECE_RADIUS + 9)
-            fx, fy = board_point(fr, fc)
+            fx, fy = self.screen_point(fr, fc)
             for radius, width, color in ((11, 4, INK), (11, 2, LAST_MOVE), (4, 0, LAST_MOVE)):
                 pygame.draw.circle(surface, color, (fx, fy + (2 if width == 4 else 0)), radius, width)
         if self.hover is not None and self.selected is None:
-            hx, hy = board_point(*self.hover)
+            hx, hy = self.screen_point(*self.hover)
             pygame.draw.circle(surface, self._blend(BOARD_BG, HOVER_TINT, 0.20), (hx, hy), PIECE_RADIUS + 7, 2)
         anim = self.move_anim
         for r, row in enumerate(self.board.grid):
             for c, code in enumerate(row):
                 if code and (anim is None or (r, c) != anim["to_square"]):
-                    draw_piece(surface, board_point(r, c), code)
+                    draw_piece(surface, self.screen_point(r, c), code)
         if anim is not None:
             p = min(1.0, anim["elapsed"] / anim["duration"])
             eased = ease_in_out_quad(p)
@@ -281,19 +295,19 @@ class Game:
             draw_piece(surface, (x, y - math.sin(p * math.pi) * 10.0), anim["code"],
                        1.0 + 0.07 * math.sin(p * math.pi))
         if self.selected is not None:
-            sx, sy = board_point(*self.selected)
+            sx, sy = self.screen_point(*self.selected)
             width = 4 + int(pulse * 2)
             pygame.draw.circle(surface, INK, (sx, sy + 2), PIECE_RADIUS + 9, width + 2)
             pygame.draw.circle(surface, SELECTED_HIGHLIGHT, (sx, sy), PIECE_RADIUS + 9, width)
         if self.board.in_check(self.turn):
             general = self.board.general_pos(self.turn)
             if general is not None:
-                gx, gy = board_point(*general)
+                gx, gy = self.screen_point(*general)
                 width = 3 + int(pulse * 2)
                 pygame.draw.circle(surface, INK, (gx, gy + 2), PIECE_RADIUS + 13 + int(pulse * 3), width + 2)
                 pygame.draw.circle(surface, CHECK_COLOR, (gx, gy), PIECE_RADIUS + 12 + int(pulse * 3), width)
         for (mr, mc), captured in self.valid_moves.items():
-            cx, cy = board_point(mr, mc)
+            cx, cy = self.screen_point(mr, mc)
             if captured:
                 radius = PIECE_RADIUS + 8 + int(pulse * 2)
                 pygame.draw.circle(surface, INK, (cx, cy + 2), radius + 1, 7)

@@ -325,7 +325,7 @@ class Menu:
         self.start_button.draw(surface, mouse_pos)
         self.saved_button.draw(surface, mouse_pos)
         draw_text(surface, "Purple moves first. Checkmate or stalemate wins." if self.mode == "pvp"
-                  else "You play the selected side; Purple always moves first.", 12,
+                  else "Your chosen side sits at the bottom; Purple always moves first.", 12,
                   (self.card_rect.centerx, self.card_rect.y + 556), MUTED_TEXT, anchor="center")
         draw_text(surface, "1 PvP  ·  2 vs AI  ·  3/4/5 Difficulty  ·  C Side  ·  Enter Start  ·  "
                   "G Saved  ·  M Mute",

@@ -7,7 +7,7 @@ A polished Chinese Chess (Xiangqi) game in Python with AI, built with Pygame and
 - Full 10×9 Xiangqi rules: palaces, the flying-general rule, advisors, elephants (blocked eye, cannot cross the river), horses (blocked leg), chariots, cannons (capture over exactly one screen), and soldiers (sideways after crossing the river)
 - Check, checkmate, and stalemate detection — in Xiangqi a stalemate is a loss for the side with no legal moves
 - Two modes: local Player vs Player and Player vs AI (Easy / Medium / Hard)
-- Pick your side vs AI: Purple or Green. Purple plays the traditional Red role: it starts at the bottom and always moves first; Green plays the traditional Black role at the top
+- Pick your side vs AI: Purple or Green. Your chosen side is always shown at the bottom of the board in CPU mode. Purple plays the traditional Red role and always moves first; Green plays the traditional Black role
 - Balatro-inspired arcade UI: chunky panels, bold outlined typography, candy palette, CRT scanlines, and candy-chip xiangqi pieces with Chinese characters
 - Interactive menu, in-game control sidebar, move history, and game-over screen
 - Smooth piece animations, capture particles, shockwaves, floating feedback, and confetti
@@ -53,11 +53,11 @@ pip install -r requirements.txt
 - **Player vs Player**: `python main.py pvp`
 - **Player vs AI**: `python main.py cpu [depth] [purple|green]` (default depth 3, side purple)
 
-Difficulty presets in the menu: Easy = depth 2, Medium = depth 3, Hard = depth 4. Depth controls how many plies the minimax search looks ahead; higher depth is stronger but slower. Purple always moves first; if you choose Green vs AI, the AI plays Purple and moves first.
+Difficulty presets in the menu: Easy = depth 2, Medium = depth 3, Hard = depth 4. Depth controls how many plies the minimax search looks ahead; higher depth is stronger but slower. Purple always moves first; if you choose Green vs AI, the AI plays Purple and moves first, and the board is rotated so your Green side is at the bottom.
 
 ## How to Play
 
-- Purple (bottom) moves first against Green (top). Purple uses the traditional Red-side characters (帥仕相傌俥炮兵) and Green uses the Black-side characters (將士象馬車砲卒).
+- Purple moves first against Green. Purple uses the traditional Red-side characters (帥仕相傌俥炮兵) and Green uses the Black-side characters (將士象馬車砲卒). In PvP Purple is at the bottom; vs AI your chosen side is at the bottom.
 - Click one of your pieces, then click a highlighted point to move or capture.
 - Gold ring: selected piece. Gold target halo + origin ring: last move.
 - Green rings: legal quiet moves. Red rings: legal captures (capturing the enemy general or checkmating it wins).

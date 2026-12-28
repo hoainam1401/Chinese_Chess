@@ -6,7 +6,7 @@ import pygame
 
 from minimax.algorithm import find_best_move
 from xiangqi import game as game_module, piece as piece_module, records, ui as ui_module
-from xiangqi.constants import BOARD_WIDTH, GREEN, HEIGHT, PURPLE, WIDTH, pixel_to_board
+from xiangqi.constants import BOARD_WIDTH, GREEN, HEIGHT, PURPLE, WIDTH
 from xiangqi.game import Game
 from xiangqi.sounds import SoundManager
 from xiangqi.ui import HUD, Menu, ReplayScreen, ResultScreen, SavedGamesScreen
@@ -43,7 +43,8 @@ class Application:
         self.menu.mode, self.menu.depth = mode, depth
         if mode == "cpu":
             self.menu.side = self.human_side
-        self.game, self.state, self.ai_future = Game(self.win, self.sounds), "playing", None
+        self.game = Game(self.win, self.sounds, bottom_side=self.human_side)
+        self.state, self.ai_future = "playing", None
         self.result_screen.hide()
 
     def _go_menu(self):
@@ -79,7 +80,9 @@ class Application:
     def _set_replay_step(self, step):
         moves = self.replay_record.get("moves", []) if self.replay_record else []
         target = max(0, min(int(step), len(moves)))
-        game, applied = Game(self.win, None), 0
+        bottom_side = (self.replay_record.get("human_side", PURPLE)
+                       if self.replay_record and self.replay_record.get("mode") == "cpu" else PURPLE)
+        game, applied = Game(self.win, None, bottom_side=bottom_side), 0
         for entry in moves[:target]:
             move = entry.get("move")
             if not (isinstance(move, list) and len(move) == 4 and game.ai_move(tuple(move))):
@@ -211,7 +214,7 @@ class Application:
                 if event.pos[0] < BOARD_WIDTH:
                     if not (game.is_animating() or game.result() is not None
                             or (self.mode == "cpu" and game.turn == self.ai_side)):
-                        cell = pixel_to_board(*event.pos)
+                        cell = game.cell_at(*event.pos)
                         if cell is not None:
                             game.select(*cell)
                 else:

@@ -234,6 +234,24 @@ class TestGame(unittest.TestCase):
         result = self.game.result()
         self.assertIsNone(result)
 
+    def test_green_bottom_orientation_rotates_board_and_input(self):
+        from xiangqi.constants import board_point
+        game = Game(self.surface, bottom_side=GREEN)
+        # Green's home rank is logical row 0; it should appear on screen at the bottom.
+        self.assertEqual(game.screen_point(0, 0), board_point(ROWS - 1, COLS - 1))
+        self.assertEqual(game.screen_point(9, 4), board_point(0, 4))
+        for row in range(ROWS):
+            for col in range(COLS):
+                x, y = game.screen_point(row, col)
+                self.assertEqual(game.cell_at(x, y), (row, col))
+        self.assertIsNone(game.cell_at(0, 0))
+        # Logical game logic is unchanged by the display orientation.
+        self.assertTrue(game.select(9, 0))
+        self.assertTrue(game.select(8, 0))
+        game.update_effects(1.0)
+        game.draw(self.surface, game.screen_point(0, 0))
+        self.assertEqual(game.board.grid[8][0], PURPLE * CHARIOT)
+
 
 if __name__ == "__main__":
     unittest.main()
