@@ -20,8 +20,9 @@ def lerp_color(c1, c2, t):
 
 
 def vertical_gradient(size, top_color, bottom_color):
+    """Opaque alpha surface (SRCALPHA keeps alpha=255 when scanlines are blitted on top)."""
     width, height = size
-    surface = pygame.Surface((width, height))
+    surface = pygame.Surface((width, height), pygame.SRCALPHA)
     for y in range(height):
         pygame.draw.line(surface, lerp_color(top_color, bottom_color, y / max(1, height - 1)),
                          (0, y), (width, y))

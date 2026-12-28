@@ -42,6 +42,56 @@ class TestApplication(unittest.TestCase):
         finally:
             app._cancel_ai()
 
+    def test_run_loop_can_restart_in_same_process(self):
+        # Regression: cached Font objects survived pygame.quit(); a second
+        # Application in the same process then crashed SDL_ttf/HarfBuzz in
+        # font_render (FT_Get_Char_Index segfault). Run in a subprocess so a
+        # regression fails the test instead of killing the test runner.
+        import os
+        import subprocess
+        import sys
+        import textwrap
+        code = textwrap.dedent("""
+            import os, sys
+            os.environ["SDL_VIDEODRIVER"] = "dummy"
+            os.environ["SDL_AUDIODRIVER"] = "dummy"
+            import pygame
+            import main
+            from xiangqi.constants import board_point
+            app = main.Application()
+            pygame.time.set_timer(pygame.QUIT, 150)
+            app.run()
+            app = main.Application("cpu", 2, 1)
+            pygame.time.set_timer(pygame.QUIT, 600)
+            def click_at(r, c):
+                x, y = board_point(r, c)
+                pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(x, y)))
+            state = {"n": 0}
+            orig_get = pygame.event.get
+            def patched_get():
+                out = []
+                for e in orig_get():
+                    if e.type == pygame.USEREVENT + 1:
+                        state["n"] += 1
+                        if state["n"] == 1:
+                            click_at(7, 1)
+                        elif state["n"] == 2:
+                            click_at(7, 4)
+                    else:
+                        out.append(e)
+                return out
+            pygame.time.set_timer(pygame.USEREVENT + 1, 120)
+            pygame.event.get = patched_get
+            app.run()
+            print("restart-ok")
+        """)
+        result = subprocess.run(
+            [sys.executable, "-u", "-c", code], cwd=os.getcwd(),
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertIn("restart-ok", result.stdout)
+
     def test_game_over_flow_and_quit(self):
         app = Application()
         try:

@@ -32,8 +32,11 @@ def _static_surfaces():
     """Board, header, and scanlines never change, so render them once."""
     global _FRAME
     if _FRAME is None:
-        f = _FRAME = pygame.Surface((BOARD_WIDTH, HEIGHT))
-        f.fill(BACKGROUND)
+        # SRCALPHA is required: on macOS/Cocoa displays a plain Surface loses
+        # alpha=255 after scanlines are composited, and later translucent FX
+        # blits then erase the board to black.
+        f = _FRAME = pygame.Surface((BOARD_WIDTH, HEIGHT), pygame.SRCALPHA)
+        f.fill((*BACKGROUND, 255))
         draw_panel(f, (BOARD_LEFT - 40, BOARD_TOP - 40, (COLS - 1) * CELL + 80, (ROWS - 1) * CELL + 80),
                    BOARD_BG, BOARD_FRAME, 18, 3)
         pygame.draw.rect(f, BOARD_LINE, (BOARD_LEFT - 10, BOARD_TOP - 10,
@@ -72,6 +75,12 @@ def _static_surfaces():
         draw_text(f, "HIGH-STAKES ARCADE XIANGQI", 10, (28, 80), MUTED_TEXT, True)
         f.blit(make_scanlines((BOARD_WIDTH, HEIGHT)), (0, 0))
     return _FRAME
+
+
+def reset_caches():
+    """Drop the cached static frame before pygame.quit()."""
+    global _FRAME
+    _FRAME = None
 
 
 class Game:
@@ -179,6 +188,7 @@ class Game:
         self.last_move = move
         text = f"{square_name(fr, fc)}{'×' if captured else '–'}{square_name(tr, tc)}"
         self.history.append({"side": self.turn, "text": text + ("+" if gives_check else ""),
+                             "move": (fr, fc, tr, tc),
                              "capture": bool(captured), "check": gives_check})
         self.change_turn()
         return True

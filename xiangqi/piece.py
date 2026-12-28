@@ -100,6 +100,15 @@ def _build_piece_surface(code):
     return surf
 
 
+def reset_caches():
+    """Drop Font/Surface caches before pygame.quit() so a later re-init is safe."""
+    global _FONT_PATH, _FONT_READY
+    _FONTS.clear()
+    _SURFACES.clear()
+    _SCALED.clear()
+    _FONT_PATH, _FONT_READY = None, False
+
+
 def piece_surface(code):
     if code not in _SURFACES:
         _SURFACES[code] = _build_piece_surface(code)

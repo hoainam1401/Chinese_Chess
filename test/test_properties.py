@@ -632,6 +632,32 @@ class TestRenderingProperties(unittest.TestCase):
             results.update(0.05, (0, 0))
             results.draw(surface, (0, 0))
 
+    def test_cached_surfaces_stay_opaque_on_alpha_aware_display(self):
+        # Regression for the macOS/Cocoa black-board bug: cached backgrounds
+        # must keep alpha=255 after scanline compositing, otherwise a later
+        # translucent FX blit erases the board on alpha-aware displays.
+        self.assertEqual(_static_surfaces().get_at((400, 450)).a, 255)
+        self.assertEqual(HUD()._sidebar.get_at((5, 5)).a, 255)
+        self.assertEqual(Menu().background.get_at((50, 850)).a, 255)
+        dest = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        dest.fill((0, 0, 0, 255))
+        game, hud = Game(dest), HUD(None)
+        game.select(7, 1)
+        game.select(7, 4)
+        for _ in range(5):
+            game.update_effects(0.04)
+            dest.fill((0, 0, 0, 255))
+            game.draw(dest, (10, 790))
+            hud.update(0.016, (0, 0), game)
+            hud.draw(dest, game, "cpu", 3, (0, 0), human_side=PURPLE)
+            self.assertTrue(game.particles)
+            board_pixel = dest.get_at((400, 450))
+            self.assertEqual(board_pixel.a, 255)
+            self.assertGreater(sum(board_pixel[:3]), 40)
+            sidebar_pixel = dest.get_at((WIDTH - 2, HEIGHT - 2))
+            self.assertEqual(sidebar_pixel.a, 255)
+            self.assertGreater(sum(sidebar_pixel[:3]), 20)
+
     def test_cached_text_surface_matches_fresh_render(self):
         cached = _text_surface("Chinese Chess 帥", 22, INK, True)
         fresh = font(22, True).render("Chinese Chess 帥", True, INK)

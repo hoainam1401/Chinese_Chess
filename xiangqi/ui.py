@@ -195,7 +195,7 @@ class Menu:
         self.background.blit(make_scanlines((WIDTH, HEIGHT)), (0, 0))
         self._fx = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         x, y, w = 270, 190, 520
-        self.card_rect = pygame.Rect(x, y, w, 560)
+        self.card_rect = pygame.Rect(x, y, w, 600)
         self.mode_buttons = [
             Button((x + 40, y + 60, w - 80, 76), "Player vs Player", "mode:pvp", "mode",
                    "Two players · hot-seat", selected=True, icon_code=PURPLE * GENERAL),
@@ -215,7 +215,9 @@ class Menu:
                    icon_code=GREEN * GENERAL),
         ]
         self.start_button = Button((x + 40, y + 410, w - 80, 62), "Start Game", "start", "primary")
-        self.buttons = [*self.mode_buttons, *self.difficulty_buttons, *self.side_buttons, self.start_button]
+        self.saved_button = Button((x + 40, y + 478, w - 80, 46), "Saved Games", "saved", "outline", shortcut="G")
+        self.buttons = [*self.mode_buttons, *self.difficulty_buttons, *self.side_buttons,
+                        self.start_button, self.saved_button]
 
     def _sync(self):
         for b in self.mode_buttons:
@@ -253,6 +255,9 @@ class Menu:
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self._sync()
                 return self._start_action()
+            elif event.key == pygame.K_g:
+                click("click")
+                return ("saved",)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             pos = event.pos
             if self.mode_buttons[0].hit(pos) or self.mode_buttons[1].hit(pos):
@@ -267,6 +272,9 @@ class Menu:
                             else:
                                 self.side = PURPLE if b.action == "side:purple" else GREEN
                             click("click")
+                if self.saved_button.hit(pos):
+                    click("click")
+                    return ("saved",)
                 if self.start_button.hit(pos):
                     click("click")
                     self._sync()
@@ -315,10 +323,12 @@ class Menu:
         draw_text(surface, "YOUR SIDE" if self.mode == "cpu" else "PURPLE MOVES FIRST", 13,
                   (self.card_rect.x + 40, self.card_rect.y + 318), ACCENT_YELLOW, True)
         self.start_button.draw(surface, mouse_pos)
+        self.saved_button.draw(surface, mouse_pos)
         draw_text(surface, "Purple moves first. Checkmate or stalemate wins." if self.mode == "pvp"
                   else "You play the selected side; Purple always moves first.", 12,
-                  (self.card_rect.centerx, self.card_rect.y + 502), MUTED_TEXT, anchor="center")
-        draw_text(surface, "1 PvP  ·  2 vs AI  ·  3/4/5 Difficulty  ·  C Side  ·  Enter Start  ·  M Mute",
+                  (self.card_rect.centerx, self.card_rect.y + 556), MUTED_TEXT, anchor="center")
+        draw_text(surface, "1 PvP  ·  2 vs AI  ·  3/4/5 Difficulty  ·  C Side  ·  Enter Start  ·  "
+                  "G Saved  ·  M Mute",
                   13, (WIDTH // 2, HEIGHT - 30), (133, 148, 190), True, anchor="center")
 
 
@@ -333,8 +343,8 @@ class HUD:
         self.menu_button = Button((x, 476, width, 44), "Main Menu", "menu", shortcut="Esc")
         self.sound_button = Button((x, 526, width, 44), "Sound: On", "mute", shortcut="M")
         self.buttons = [self.undo_button, self.restart_button, self.menu_button, self.sound_button]
-        self._sidebar = pygame.Surface((SIDEBAR_WIDTH, HEIGHT))
-        self._sidebar.fill(SIDEBAR_BG)
+        self._sidebar = pygame.Surface((SIDEBAR_WIDTH, HEIGHT), pygame.SRCALPHA)
+        self._sidebar.fill((*SIDEBAR_BG, 255))
         self._sidebar.blit(make_scanlines((SIDEBAR_WIDTH, HEIGHT)), (0, 0))
 
     def update(self, dt, mouse_pos, game):
@@ -417,23 +427,30 @@ def _draw_draw_emblem(surface, center, radius):
 
 class ResultScreen:
     def __init__(self):
-        self.visible, self.time, self.result, self.move_count = False, 0.0, None, 0
+        self.visible, self.time, self.result, self.move_count, self.save_status = False, 0.0, None, 0, ""
         self.confetti = Confetti(WIDTH, HEIGHT)
-        card = self.card_rect = pygame.Rect(250, 192, 560, 470)
-        self.play_again_button = Button((card.x + 50, card.y + 326, card.w - 100, 58), "Play Again", "play_again", "primary")
-        self.menu_button = Button((card.x + 50, card.y + 396, card.w - 100, 46), "Main Menu", "menu", "outline")
-        self.buttons = [self.play_again_button, self.menu_button]
+        card = self.card_rect = pygame.Rect(250, 150, 560, 560)
+        self.play_again_button = Button((card.x + 50, card.y + 296, card.w - 100, 54), "Play Again", "play_again", "primary")
+        self.save_button = Button((card.x + 50, card.y + 356, card.w - 100, 44), "Save Game", "save", "outline")
+        self.menu_button = Button((card.x + 50, card.y + 408, card.w - 100, 44), "Main Menu", "menu", "outline")
+        self.buttons = [self.play_again_button, self.save_button, self.menu_button]
         self._overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         self._overlay.fill((6, 9, 22, 196))
         self._overlay.blit(make_scanlines((WIDTH, HEIGHT)), (0, 0))
 
     def show(self, result, move_count):
         self.result, self.move_count, self.visible, self.time = result, move_count, True, 0.0
+        self.save_status = ""
+        self.save_button.enabled, self.save_button.label = True, "Save Game"
         self.confetti = Confetti(WIDTH, HEIGHT)
         if not result.get("is_draw"):
             self.confetti.burst(110)
         for b in self.buttons:
             b.hover = 0.0
+
+    def mark_saved(self, text, ok=True):
+        self.save_status = (text, ok)
+        self.save_button.enabled, self.save_button.label = False, "Saved ✓"
 
     def hide(self):
         self.visible = False
@@ -453,6 +470,8 @@ class ResultScreen:
                 return "play_again"
             if event.key == pygame.K_ESCAPE:
                 return "menu"
+            if event.key == pygame.K_s and self.save_button.enabled:
+                return "save"
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             return next((b.action for b in self.buttons if b.hit(event.pos)), None)
         return None
@@ -475,9 +494,236 @@ class ResultScreen:
                   "center", (4, 5), 2)
         draw_text(surface, res["subtitle"], 20, (card.centerx, card.y + 192), TEXT_COLOR, True, anchor="center")
         draw_text(surface, res["detail"], 14, (card.centerx, card.y + 224), MUTED_TEXT, anchor="center")
-        draw_text(surface, f"TOTAL MOVES: {self.move_count}", 13, (card.centerx, card.y + 264),
+        draw_text(surface, f"TOTAL MOVES: {self.move_count}", 13, (card.centerx, card.y + 260),
                   ACCENT_YELLOW, True, anchor="center")
         for b in self.buttons:
             b.draw(surface, mouse_pos)
-        draw_text(surface, "Enter: play again  ·  Esc: main menu", 12, (card.centerx, card.bottom - 16),
-                  (133, 148, 190), anchor="center")
+        if self.save_status:
+            text, ok = self.save_status
+            draw_text(surface, text, 11, (card.centerx, card.y + 468),
+                      ACCENT_GREEN if ok else WARNING_COLOR, anchor="center")
+        draw_text(surface, "S: save game  ·  Enter: play again  ·  Esc: main menu", 12,
+                  (card.centerx, card.bottom - 16), (133, 148, 190), anchor="center")
+
+
+def reset_caches():
+    """Drop Font/Surface caches before pygame.quit() so a later re-init is safe."""
+    global _FONT_NAME
+    _FONTS.clear()
+    _FONT_NAME = None
+    _text_surface.cache_clear()
+    make_scanlines.cache_clear()
+
+
+def _record_mode_label(record):
+    if record.get("mode") == "pvp":
+        return "Local · PvP"
+    side = record.get("human_side")
+    side_name = SIDE_NAMES.get(side, "Purple")
+    return f"vs AI · {DIFFICULTIES.get(record.get('depth'), 'Custom')} · {side_name}"
+
+
+def _record_date(record):
+    return str(record.get("saved_at", "")).replace("T", " ")[:16]
+
+
+class SavedGamesScreen:
+    VISIBLE_ROWS = 6
+
+    def __init__(self):
+        self.records, self.selected, self.time = [], 0, 0.0
+        self._bg = None
+        card = self.card_rect = pygame.Rect(170, 150, 720, 590)
+        self.back_button = Button((card.centerx - 140, card.bottom - 66, 280, 46), "Back", "back", "outline")
+
+    def _background(self):
+        if self._bg is None:
+            self._bg = vertical_gradient((WIDTH, HEIGHT), (29, 38, 82), (12, 16, 34))
+            self._bg.blit(make_scanlines((WIDTH, HEIGHT)), (0, 0))
+        return self._bg
+
+    def show(self, records, mouse_pos=(0, 0)):
+        self.records, self.selected, self.time = list(records), 0, 0.0
+        self.back_button.hover = 0.0
+
+    def _window_start(self):
+        n = len(self.records)
+        if n <= self.VISIBLE_ROWS:
+            return 0, n
+        start = max(0, min(self.selected - self.VISIBLE_ROWS // 2, n - self.VISIBLE_ROWS))
+        return start, start + self.VISIBLE_ROWS
+
+    def row_rect(self, position):
+        return pygame.Rect(self.card_rect.x + 28, self.card_rect.y + 34 + position * 78,
+                           self.card_rect.width - 56, 68)
+
+    def update(self, dt, mouse_pos):
+        self.time += dt
+        self.back_button.update(dt, mouse_pos)
+
+    def handle_event(self, event):
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                return "back"
+            if self.records and event.key in (pygame.K_UP, pygame.K_DOWN):
+                delta = -1 if event.key == pygame.K_UP else 1
+                self.selected = max(0, min(len(self.records) - 1, self.selected + delta))
+            elif self.records and event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                return ("open", self.records[self.selected])
+        elif event.type == pygame.MOUSEWHEEL and self.records:
+            self.selected = max(0, min(len(self.records) - 1, self.selected - event.y))
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.back_button.hit(event.pos):
+                return "back"
+            start, end = self._window_start()
+            for position, index in enumerate(range(start, end)):
+                if self.row_rect(position).collidepoint(event.pos):
+                    self.selected = index
+                    return ("open", self.records[index])
+        return None
+
+    def draw(self, surface, mouse_pos):
+        surface.blit(self._background(), (0, 0))
+        draw_text(surface, "SAVED GAMES", 52, (WIDTH // 2, 68), PANEL_CREAM, True, INK, ACCENT,
+                  "center", (4, 5), 3)
+        draw_text(surface, "Review finished games and step through their moves", 14,
+                  (WIDTH // 2, 114), MUTED_TEXT, True, anchor="center")
+        draw_panel(surface, self.card_rect, (24, 32, 62), PANEL_CREAM, 20, 3)
+        pygame.draw.rect(surface, ACCENT_YELLOW,
+                         (self.card_rect.x + 28, self.card_rect.y + 16, 68, 5), border_radius=3)
+        if not self.records:
+            draw_text(surface, "No saved games yet.", 24, (self.card_rect.centerx, self.card_rect.y + 190),
+                      TEXT_COLOR, True, anchor="center")
+            draw_text(surface, "Finish a game and press Save Game on the result screen.", 13,
+                      (self.card_rect.centerx, self.card_rect.y + 232), MUTED_TEXT, anchor="center")
+        else:
+            start, end = self._window_start()
+            for position, index in enumerate(range(start, end)):
+                record, rect = self.records[index], self.row_rect(position)
+                result = record.get("result", {})
+                side, is_draw = result.get("side"), bool(result.get("is_draw")) or result.get("side") is None
+                accent = WARNING_COLOR if is_draw else SIDE_COLORS.get(side, ACCENT)
+                selected = index == self.selected
+                draw_panel(surface, rect, SIDEBAR_CARD_HOVER if selected else (24, 32, 62),
+                           accent if selected else SIDEBAR_BORDER, 12, 3 if selected else 1, False)
+                if is_draw:
+                    _draw_draw_emblem(surface, (rect.x + 38, rect.centery), 16)
+                else:
+                    draw_piece_icon(surface, (rect.x + 38, rect.centery), side, 17)
+                draw_text(surface, result.get("title", "Finished game"), 17, (rect.x + 74, rect.y + 9),
+                          TEXT_COLOR, True)
+                draw_text(surface, str(result.get("subtitle", "")), 12, (rect.x + 74, rect.y + 33), MUTED_TEXT)
+                meta = f"{_record_date(record)} · {_record_mode_label(record)} · {len(record.get('moves', []))} moves"
+                draw_text(surface, meta, 10, (rect.x + 74, rect.y + 51), (128, 143, 186))
+        self.back_button.draw(surface, mouse_pos)
+        if len(self.records) > self.VISIBLE_ROWS:
+            draw_text(surface, "↑/↓ select  ·  Enter open  ·  Esc back", 12,
+                      (WIDTH // 2, HEIGHT - 24), (133, 148, 190), True, anchor="center")
+        else:
+            draw_text(surface, "Click or press Enter to open  ·  Esc back", 12,
+                      (WIDTH // 2, HEIGHT - 24), (133, 148, 190), True, anchor="center")
+
+
+class ReplayScreen:
+    def __init__(self):
+        self.time = 0.0
+        x, width = SIDEBAR_X + 18, SIDEBAR_WIDTH - 36
+        self.info_rect = pygame.Rect(x, 16, width, 118)
+        self.step_rect = pygame.Rect(x, 144, width, 74)
+        self.history_rect = pygame.Rect(x, 392, width, 420)
+        half = (width - 12) // 2
+        self.first_button = Button((x, 230, half, 42), "First", "first")
+        self.prev_button = Button((x + half + 12, 230, half, 42), "Prev", "prev")
+        self.next_button = Button((x, 280, half, 42), "Next", "next")
+        self.last_button = Button((x + half + 12, 280, half, 42), "Last", "last")
+        self.back_button = Button((x, 330, width, 42), "Back", "back")
+        self.buttons = [self.first_button, self.prev_button, self.next_button, self.last_button, self.back_button]
+        self._sidebar = pygame.Surface((SIDEBAR_WIDTH, HEIGHT), pygame.SRCALPHA)
+        self._sidebar.fill((*SIDEBAR_BG, 255))
+        self._sidebar.blit(make_scanlines((SIDEBAR_WIDTH, HEIGHT)), (0, 0))
+
+    def _sync_buttons(self, step, total):
+        self.first_button.enabled = self.prev_button.enabled = step > 0
+        self.next_button.enabled = self.last_button.enabled = step < total
+
+    def show(self):
+        self.time = 0.0
+        for button in self.buttons:
+            button.hover = 0.0
+
+    def update(self, dt, mouse_pos, step, total):
+        self.time += dt
+        self._sync_buttons(step, total)
+        for button in self.buttons:
+            button.update(dt, mouse_pos)
+
+    def button_action(self, pos, step, total):
+        self._sync_buttons(step, total)
+        return next((b.action for b in self.buttons if b.hit(pos)), None)
+
+    def handle_event(self, event, step, total):
+        if event.type == pygame.KEYDOWN:
+            return {pygame.K_LEFT: "prev", pygame.K_RIGHT: "next", pygame.K_HOME: "first",
+                    pygame.K_END: "last", pygame.K_ESCAPE: "back"}.get(event.key)
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            return self.button_action(event.pos, step, total)
+        return None
+
+    def draw(self, surface, record, step, total, mouse_pos):
+        surface.blit(self._sidebar, (SIDEBAR_X, 0))
+        pygame.draw.line(surface, PANEL_CREAM, (SIDEBAR_X, 0), (SIDEBAR_X, HEIGHT), 3)
+        result = record.get("result", {})
+        side, is_draw = result.get("side"), bool(result.get("is_draw")) or result.get("side") is None
+        accent = WARNING_COLOR if is_draw else SIDE_COLORS.get(side, ACCENT)
+
+        draw_panel(surface, self.info_rect, SIDEBAR_CARD, SIDEBAR_BORDER, 12, 2, False)
+        draw_text(surface, "REPLAY", 11, (self.info_rect.x + 14, self.info_rect.y + 10), ACCENT_YELLOW, True)
+        draw_text(surface, result.get("title", "Finished game"), 16, (self.info_rect.x + 14, self.info_rect.y + 30),
+                  accent, True, INK, outline_width=1)
+        draw_text(surface, str(result.get("subtitle", ""))[:28], 11,
+                  (self.info_rect.x + 14, self.info_rect.y + 54), MUTED_TEXT)
+        meta = f"{_record_date(record)} · {_record_mode_label(record)}"
+        draw_text(surface, meta[:32], 10, (self.info_rect.x + 14, self.info_rect.y + 78), (128, 143, 186))
+        draw_text(surface, str(result.get("detail", ""))[:32], 10,
+                  (self.info_rect.x + 14, self.info_rect.y + 94), (128, 143, 186))
+
+        draw_panel(surface, self.step_rect, SIDEBAR_CARD, SIDEBAR_BORDER, 12, 2, False)
+        draw_text(surface, "STEP", 11, (self.step_rect.x + 14, self.step_rect.y + 10), ACCENT_YELLOW, True)
+        draw_text(surface, f"{step} / {total}", 24, (self.step_rect.x + 14, self.step_rect.y + 28),
+                  TEXT_COLOR, True)
+        draw_text(surface, "moves played" if step != total else "final position", 10,
+                  (self.step_rect.x + 14, self.step_rect.y + 56), MUTED_TEXT)
+
+        for button in self.buttons:
+            button.draw(surface, mouse_pos)
+
+        draw_panel(surface, self.history_rect, SIDEBAR_CARD, SIDEBAR_BORDER, 12, 2, False)
+        draw_text(surface, "MOVES", 11, (self.history_rect.x + 14, self.history_rect.y + 10), ACCENT_YELLOW, True)
+        moves = record.get("moves", [])
+        if not moves:
+            draw_text(surface, "No moves recorded.", 12,
+                      (self.history_rect.x + 14, self.history_rect.y + 38), MUTED_TEXT)
+        else:
+            rows = 17
+            start = 0 if total <= rows else max(0, min(step - rows // 2, total - rows))
+            for offset, index in enumerate(range(start, min(start + rows, total))):
+                entry, y = moves[index], self.history_rect.y + 36 + offset * 21
+                if index % 2 == 0:
+                    pygame.draw.rect(surface, (23, 31, 58), (self.history_rect.x + 8, y - 1,
+                                                             self.history_rect.width - 16, 20), border_radius=4)
+                applied = index < step
+                draw_text(surface, f"{index + 1}.", 11, (self.history_rect.x + 10, y),
+                          (110, 126, 170) if applied else (80, 92, 132))
+                pygame.draw.circle(surface, INK, (self.history_rect.x + 40, y + 9), 7)
+                pygame.draw.circle(surface, SIDE_COLORS[entry.get("side", PURPLE)],
+                                   (self.history_rect.x + 40, y + 9), 5)
+                if applied:
+                    color = ACCENT_YELLOW if entry.get("capture") else (
+                        CHECK_COLOR if entry.get("check") else TEXT_COLOR)
+                else:
+                    color = (104, 116, 158)
+                draw_text(surface, entry.get("text", ""), 13, (self.history_rect.x + 52, y), color,
+                          applied and bool(entry.get("capture") or entry.get("check")))
+        for i, line in enumerate(("←/→ step  ·  Home/End jump.", "Moves after this step are dimmed.",
+                                  "Esc: back to saved games.")):
+            draw_text(surface, line, 10, (SIDEBAR_X + 18, 838 + i * 16), MUTED_TEXT if i == 0 else (128, 143, 186))

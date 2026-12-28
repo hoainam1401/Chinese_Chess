@@ -83,7 +83,40 @@ general of that side; `Board(grid)` rejects duplicate generals with
 `ValueError`. Property tests: `test_place_keeps_one_general_and_eval_consistent`
 and `test_duplicate_generals_rejected_by_constructor`.
 
-### 5. Regressions from the initial build, now covered by properties
+### 5. Board turned black after a move on macOS/Cocoa
+
+Pre-rendered opaque surfaces (`_FRAME`, menu background, sidebar) were plain
+`pygame.Surface` objects with semi-transparent scanlines blitted on top. On
+Cocoa display surfaces those cached pixels kept alpha 0; the next translucent
+FX blit (`_fx` with transparent pixels) then zeroed the destination RGB,
+turning the board black until the window redrew direct-drawn elements. Found
+by running the app under the real `cocoa` SDL driver (`get_at` showed alpha 0
+and the background missing); fixed by creating cached opaque backgrounds as
+`SRCALPHA` with alpha 255. Regression test:
+`test_cached_surfaces_stay_opaque_on_alpha_aware_display` simulates an
+alpha-aware destination surface.
+
+### 6. Crash in SDL_ttf/HarfBuzz after restarting pygame in one process
+
+Reported crash stack: `font_render -> TTF_Render_Internal -> hb_shape ->
+hb_ft_get_nominal_glyphs -> FT_Get_Char_Index` with `EXC_BAD_ACCESS` at a tiny
+address. Root cause: `Application.run()` called `pygame.quit()`, which tears
+down SDL_ttf/FreeType, but module-level caches in `xiangqi/piece.py` and
+`xiangqi/ui.py` still held `pygame.font.Font` objects (and cached surfaces)
+from the previous pygame session. A second `Application` in the same process
+reused those stale fonts; their `FT_Face` pointers were freed, so HarfBuzz
+dereferenced garbage in `FT_Get_Char_Index`.
+
+Reproduced deterministically by running two `Application.run()` sessions in one
+process with the dummy driver (5/5 segfaults at ~0.75 s). Fixed by adding
+`reset_caches()` to `piece.py`, `ui.py`, and `game.py` and calling them from
+`Application._shutdown()` **before** `pygame.quit()`, with `run()` wrapped in
+`try/finally`. Regression test: `test_run_loop_can_restart_in_same_process`
+(subprocess so a future crash fails the test instead of killing the runner).
+This is not a Mac hardware/OS problem; a normal single game session was
+unaffected, but any repeated pygame lifecycle (tests/embedding/restart) hit it.
+
+### 7. Regressions from the initial build, now covered by properties
 
 | Earlier failure | Covering property / test |
 | --- | --- |
@@ -95,6 +128,8 @@ and `test_duplicate_generals_rejected_by_constructor`.
 | Capture notation always expected `×` without `+` | property test checks `entry["capture"]`, `entry["check"]`, and regex `+` suffix against `in_check` on random playouts |
 | Selection allowed while animation was running | playout asserts `select()` is rejected before `update_effects()` finishes |
 | Pinned piece / facing general rules | `test_generals_never_face_and_pinned_moves_are_illegal`; oracle legal-move comparison |
+| Board black after a move on Cocoa | `test_cached_surfaces_stay_opaque_on_alpha_aware_display` |
+| SDL_ttf/HarfBuzz segfault after pygame restart | `test_run_loop_can_restart_in_same_process` |
 
 ## Core invariants
 
@@ -216,10 +251,33 @@ transitions).
 
 **I12 — Rendering cache and coordinate invariants.**
 Cached text, board-frame, scaled-piece, and scanline surfaces are only read or
-blitted; scaling uses `smoothscale` into new surfaces. `draw_text` draws the
-cached surfaces without mutation. `pixel_to_board(*board_point(r, c))` returns
-`(r, c)` for every intersection; header/outside clicks return `None`. Checked
-by `TestRenderingProperties` and the coordinate round-trip test.
+blitted; scaling uses `smoothscale` into new surfaces. Cached opaque
+backgrounds (board frame, menu background, sidebar, scanline-composited
+surfaces) must use `SRCALPHA` with alpha 255: on alpha-aware displays such as
+macOS/Cocoa, a plain `Surface` loses alpha when semi-transparent scanlines are
+blitted onto it, and the next translucent FX blit then erases the board to
+black. This was reproduced on Cocoa and is covered by
+`test_cached_surfaces_stay_opaque_on_alpha_aware_display`.
+`pixel_to_board(*board_point(r, c))` returns `(r, c)` for every intersection;
+header/outside clicks return `None`. Checked by `TestRenderingProperties` and
+the coordinate round-trip test.
+
+**I13 — Saved records and replay.**
+A saved record contains every move (side, notation, coordinates, capture and
+check flags), the result, and the final grid. Saving and loading is a
+round-trip (JSON-safe types only); malformed files are skipped by the browser
+and rejected by `load_game`; replaying the stored moves on a fresh `Game`
+reproduces the final grid and move history; replay is read-only and clamps
+steps to `[0, len(moves)]`. Checked by `test/test_records.py`, including the
+full application flow (save button, browser, replay stepping, back/Esc).
+
+**I14 — Pygame lifecycle caches.**
+Before `pygame.quit()`, all cached `pygame.font.Font` and `Surface` objects in
+`piece`, `ui`, and `game` are dropped via `reset_caches()`; `Application.run`
+uses `try/finally` so this happens even on errors. Consequently a new
+`Application` may call `pygame.init()`/`pygame.font.init()` again in the same
+process without touching freed SDL_ttf/FreeType state. Verified by
+`test_run_loop_can_restart_in_same_process`.
 
 ## Counterexample to a broader `is_attacked` reading (not a bug)
 
